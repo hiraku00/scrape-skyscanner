@@ -62,29 +62,12 @@ class SkyscannerScraper:
             # URLを抽出
             booking_url = self._extract_booking_url(ticket)
 
-            if not legs or len(legs) < 1:
+            if not legs:
                 return None
-
-            # 往路情報
-            outbound = legs[0]
-
-            # 復路情報（往復の場合）
-            inbound = legs[1] if len(legs) > 1 else {}
 
             return {
                 "airlines": airlines,
-                "outbound_time": outbound.get("departure_time", ""),
-                "outbound_airport": outbound.get("departure_airport", ""),
-                "outbound_arrival_time": outbound.get("arrival_time", ""),
-                "outbound_arrival_airport": outbound.get("arrival_airport", ""),
-                "outbound_duration": outbound.get("duration", ""),
-                "outbound_stops": outbound.get("stops", ""),
-                "inbound_time": inbound.get("departure_time", "") if inbound else "",
-                "inbound_airport": inbound.get("departure_airport", "") if inbound else "",
-                "inbound_arrival_time": inbound.get("arrival_time", "") if inbound else "",
-                "inbound_arrival_airport": inbound.get("arrival_airport", "") if inbound else "",
-                "inbound_duration": inbound.get("duration", "") if inbound else "",
-                "inbound_stops": inbound.get("stops", "") if inbound else "",
+                "legs": legs,
                 "price": price,
                 "booking_url": booking_url,
             }
@@ -255,58 +238,53 @@ class SkyscannerScraper:
         if not self.flights:
             return "No flights found."
 
-        # ヘッダー
-        headers = [
-            "航空会社",
-            "往路出発時刻",
-            "出発地",
-            "到着地",
-            "往路到着時刻",
-            "往路所要時間",
-            "復路出発時刻",
-            "出発地",
-            "到着地",
-            "復路到着時刻",
-            "復路所要時間",
-            "価格",
-            "詳細",
-        ]
+        # ヘッダーを動的に構築
+        max_legs = max(len(flight.get("legs", [])) for flight in self.flights)
+        headers = ["航空会社"]
+        for idx in range(1, max_legs + 1):
+            headers.extend([
+                f"区間{idx}出発時刻",
+                f"区間{idx}出発地",
+                f"区間{idx}到着地",
+                f"区間{idx}到着時刻",
+                f"区間{idx}所要時間",
+                f"区間{idx}経由",
+            ])
+        headers.extend(["価格", "詳細"])
 
-        # 区切り文字行
         separator = "|" + "|".join(["---"] * len(headers)) + "|"
-
-        # ヘッダー行
         header_row = "|" + "|".join(headers) + "|"
 
-        # データ行
         rows = []
         for flight in self.flights:
-            # URLカラムを[Link](URL)形式に
             url_link = ""
             if flight.get("booking_url"):
                 full_url = convert_to_full_url(flight["booking_url"])
-                # URL内のパイプを安全なURLエンコードに変換
                 safe_url = full_url.replace("|", "%7C")
                 url_link = f"[Link]({safe_url})"
 
-            row = [
-                self._escape_markdown_cell(flight["airlines"]),
-                self._escape_markdown_cell(flight["outbound_time"]),
-                self._escape_markdown_cell(flight["outbound_airport"]),
-                self._escape_markdown_cell(flight["outbound_arrival_airport"]),
-                self._escape_markdown_cell(flight["outbound_arrival_time"]),
-                self._escape_markdown_cell(flight["outbound_duration"]),
-                self._escape_markdown_cell(flight["inbound_time"] if flight["inbound_time"] else ""),
-                self._escape_markdown_cell(flight["inbound_airport"] if flight["inbound_airport"] else ""),
-                self._escape_markdown_cell(flight["inbound_arrival_airport"] if flight["inbound_arrival_airport"] else ""),
-                self._escape_markdown_cell(flight["inbound_arrival_time"] if flight["inbound_arrival_time"] else ""),
-                self._escape_markdown_cell(flight["inbound_duration"] if flight["inbound_duration"] else ""),
+            row = [self._escape_markdown_cell(flight["airlines"])]
+            for leg in flight.get("legs", []):
+                row.extend([
+                    self._escape_markdown_cell(leg.get("departure_time", "")),
+                    self._escape_markdown_cell(leg.get("departure_airport", "")),
+                    self._escape_markdown_cell(leg.get("arrival_airport", "")),
+                    self._escape_markdown_cell(leg.get("arrival_time", "")),
+                    self._escape_markdown_cell(leg.get("duration", "")),
+                    self._escape_markdown_cell(leg.get("stops", "")),
+                ])
+
+            # 足りない区間は空欄で埋める
+            missing_legs = max_legs - len(flight.get("legs", []))
+            for _ in range(missing_legs):
+                row.extend(["", "", "", "", "", ""])
+
+            row.extend([
                 self._escape_markdown_cell(flight["price"]),
                 url_link,
-            ]
+            ])
             rows.append("|" + "|".join(row) + "|")
 
-        # テーブル全体を構築
         table = f"{header_row}\n{separator}\n" + "\n".join(rows)
         return table
 
