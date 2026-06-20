@@ -61,18 +61,18 @@ Markdownで生成された表は、以下の方法でスプレッドシートに
 3. Google SheetsやExcelに貼り付け
 4. 「テキストをコラムに分割」機能を使用して、パイプ記号で区切られたデータを解析
 
-### シナリオ3: 条件付きでフライアニング
+### シナリオ3: 条件付きでフライト情報を絞り込む
 
 スクリプトを実行後、生成されたMarkdown表から以下の情報で絞り込みができます：
 
 - **価格で絞り込み**：「価格」列でソート
-- **所要時間で絞り込み**：「往路所要時間」で絞り込み
+- **所要時間で絞り込み**：「区間1所要時間」「区間2所要時間」などで絞り込み
 - **航空会社で絞り込み**：「航空会社」列でフィルター
-- **出発時間で絞り込み**：「往路出発」で絞り込み
+- **出発時間で絞り込み**：「区間1出発時刻」「区間2出発時刻」などで絞り込み
 
 ## トラブルシューティング
 
-### エラー: "HTMLソースファイルまたはURLが見つかりません"
+### エラー: "File not found"
 
 ```bash
 python3 scraper.py nonexistent.html
@@ -138,24 +138,19 @@ done
 
 ## Skyscannerからの正しいHTMLファイル取得方法
 
-### ブラウザからのダウンロード
+### クリップボードから取得
 
 1. Skyscannerで目的の検索条件を設定
-2. 検索結果ページが表示されたら、`Ctrl+S`（Windows）または`Cmd+S`（Mac）でページを保存
-3. ファイルを保存（例：`flights.html`）
-4. スクレイパーで処理
+2. 検索結果ページが表示されたら、ブラウザ拡張や開発者ツールでページのHTMLをコピー
+3. `python3 scraper.py` を実行
 
-### curl/wgetでのダウンロード
+### HTMLファイルから取得
 
-```bash
-# curlを使用
-curl "https://www.skyscanner.jp/transport/flights/..." > flights.html
+1. Skyscannerで目的の検索条件を設定
+2. 検索結果ページが表示されたら、ブラウザでページHTMLを保存
+3. 保存したHTMLファイルを指定して `python3 scraper.py flights.html` を実行
 
-# または wgetを使用
-wget "https://www.skyscanner.jp/transport/flights/..." -O flights.html
-```
-
-**注意**：Skyscannerの利用規約に従い、過度なリクエストは避けてください。
+現在のスクリプトはURLの直接指定や、SkyscannerへのHTTPリクエストによる取得には対応していません。
 
 ## 参考情報
 
