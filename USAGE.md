@@ -27,6 +27,21 @@ python3 scraper.py flights.html
 python3 scraper.py flights.html -o output/my_flights.md
 ```
 
+### パターン4: 各区間を横に並べた形式で出力
+
+```bash
+python3 scraper.py flights.html --format compact
+```
+
+### パターン5: 従来の詳細形式で出力
+
+```bash
+python3 scraper.py flights.html --format detailed
+
+# または
+python3 scraper.py flights.html --detailed
+```
+
 ## 複数の検索条件での使用例
 
 異なる日程や経路でフライト情報を比較する場合：
@@ -66,9 +81,11 @@ Markdownで生成された表は、以下の方法でスプレッドシートに
 スクリプトを実行後、生成されたMarkdown表から以下の情報で絞り込みができます：
 
 - **価格で絞り込み**：「価格」列でソート
-- **所要時間で絞り込み**：「区間1所要時間」「区間2所要時間」などで絞り込み
-- **航空会社で絞り込み**：「航空会社」列でフィルター
-- **出発時間で絞り込み**：「区間1出発時刻」「区間2出発時刻」などで絞り込み
+- **出発地で絞り込み**：「出発地」列でフィルター
+- **到着地で絞り込み**：「到着地」列でフィルター
+- **出発時間で絞り込み**：「出発時刻」列で絞り込み
+
+各区間を1行にまとめて横に比較したい場合は `--format compact`、航空会社、所要時間、経由情報、予約リンクも含めて確認したい場合は `--format detailed` または `--detailed` を指定します。
 
 ## トラブルシューティング
 

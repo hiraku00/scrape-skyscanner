@@ -233,12 +233,83 @@ class SkyscannerScraper:
         text = text.replace("\r", " ")
         return text
 
-    def to_markdown_table(self) -> str:
+    def to_markdown_table(self, output_format: str = "stacked") -> str:
         """Markdown形式の表に変換"""
+        if output_format == "compact":
+            return self.to_compact_markdown_table()
+        if output_format == "detailed":
+            return self.to_detailed_markdown_table()
+        return self.to_stacked_markdown_table()
+
+    def to_stacked_markdown_table(self) -> str:
+        """旅程ごとに各区間を縦に並べたMarkdown形式の表に変換"""
         if not self.flights:
             return "No flights found."
 
-        # ヘッダーを動的に構築
+        headers = ["No", "価格", "出発地", "出発時刻", "到着地", "到着時刻"]
+        separator = "|" + "|".join(["---"] * len(headers)) + "|"
+        header_row = "|" + "|".join(headers) + "|"
+
+        rows = []
+        for flight_index, flight in enumerate(self.flights, start=1):
+            legs = flight.get("legs", [])
+            for leg_index, leg in enumerate(legs):
+                row = [
+                    str(flight_index) if leg_index == 0 else "",
+                    self._escape_markdown_cell(flight["price"]) if leg_index == 0 else "",
+                    self._escape_markdown_cell(leg.get("departure_airport", "")),
+                    self._escape_markdown_cell(leg.get("departure_time", "")),
+                    self._escape_markdown_cell(leg.get("arrival_airport", "")),
+                    self._escape_markdown_cell(leg.get("arrival_time", "")),
+                ]
+                rows.append("|" + "|".join(row) + "|")
+
+        table = f"{header_row}\n{separator}\n" + "\n".join(rows)
+        return table
+
+    def to_compact_markdown_table(self) -> str:
+        """価格と各区間の空港・時刻を横長のMarkdown形式の表に変換"""
+        if not self.flights:
+            return "No flights found."
+
+        max_legs = max(len(flight.get("legs", [])) for flight in self.flights)
+        headers = ["価格"]
+        for idx in range(1, max_legs + 1):
+            headers.extend([
+                f"区{idx}出発地",
+                f"区{idx}出発時刻",
+                f"区{idx}到着地",
+                f"区{idx}到着時刻",
+            ])
+
+        separator = "|" + "|".join(["---"] * len(headers)) + "|"
+        header_row = "|" + "|".join(headers) + "|"
+
+        rows = []
+        for flight in self.flights:
+            row = [self._escape_markdown_cell(flight["price"])]
+            for leg in flight.get("legs", []):
+                row.extend([
+                    self._escape_markdown_cell(leg.get("departure_airport", "")),
+                    self._escape_markdown_cell(leg.get("departure_time", "")),
+                    self._escape_markdown_cell(leg.get("arrival_airport", "")),
+                    self._escape_markdown_cell(leg.get("arrival_time", "")),
+                ])
+
+            missing_legs = max_legs - len(flight.get("legs", []))
+            for _ in range(missing_legs):
+                row.extend(["", "", "", ""])
+
+            rows.append("|" + "|".join(row) + "|")
+
+        table = f"{header_row}\n{separator}\n" + "\n".join(rows)
+        return table
+
+    def to_detailed_markdown_table(self) -> str:
+        """従来の詳細なMarkdown形式の表に変換"""
+        if not self.flights:
+            return "No flights found."
+
         max_legs = max(len(flight.get("legs", [])) for flight in self.flights)
         headers = ["航空会社"]
         for idx in range(1, max_legs + 1):
@@ -377,6 +448,17 @@ def main():
         "--output",
         help="出力ファイル（指定しない場合は自動生成）",
     )
+    parser.add_argument(
+        "--format",
+        choices=["stacked", "compact", "detailed"],
+        default="stacked",
+        help="出力形式（stacked: 旅程ごとに区間を縦並び、compact: 区間を横並び、detailed: 従来の詳細形式）",
+    )
+    parser.add_argument(
+        "--detailed",
+        action="store_true",
+        help="従来の詳細形式で出力（--format detailed と同じ）",
+    )
 
     args = parser.parse_args()
 
@@ -399,7 +481,8 @@ def main():
         sys.exit(1)
 
     # Markdown表を生成
-    markdown = scraper.to_markdown_table()
+    output_format = "detailed" if args.detailed else args.format
+    markdown = scraper.to_markdown_table(output_format)
 
     # 出力ファイル名を決定
     output_file = args.output or generate_output_filename()
