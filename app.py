@@ -11,7 +11,7 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from fetcher import BrowserFetcher, FetchError
+from fetcher import BrowserFetcher, BraveActiveTabFetcher, FetchError
 from scraper import SkyscannerScraper, convert_to_full_url
 
 
@@ -73,9 +73,10 @@ class AppHandler(BaseHTTPRequestHandler):
                 raise ValueError("リクエストが大きすぎます。")
             payload = json.loads(self.rfile.read(length))
             url = str(payload.get("url", ""))
+            active_tab = bool(payload.get("active_tab", True))
             headless = bool(payload.get("headless", False))
 
-            result = BrowserFetcher(headless=headless).fetch(url)
+            result = BraveActiveTabFetcher().fetch_active() if active_tab else BrowserFetcher(headless=headless).fetch(url)
             scraper = SkyscannerScraper(result.html)
             flights = scraper.parse()
             if not flights:
@@ -167,9 +168,10 @@ INDEX_HTML = r'''<!doctype html>
 <header><div><h1>Flight Lens</h1><p>Skyscannerの検索結果を、比較しやすい旅程に整理します。</p></div></header>
 <main>
   <form id="searchForm" class="search">
-    <input id="url" type="url" required placeholder="Skyscannerの検索結果URLを貼り付け">
-    <button id="submit" type="submit">検索結果を取得</button>
-    <label class="options"><input id="headless" type="checkbox"> ブラウザを画面に表示しない（確認画面が出る場合はオフ推奨）</label>
+    <input id="url" type="url" placeholder="予備: Skyscannerの検索結果URLを貼り付け">
+    <button id="submit" type="submit">現在のBraveから取得</button>
+    <label class="options"><input id="activeTab" type="checkbox" checked> 現在アクティブなBraveタブを使う（推奨）</label>
+    <label class="options"><input id="headless" type="checkbox"> URL方式でブラウザを画面に表示しない</label>
   </form>
   <div id="status" class="status">URLを貼り付けて取得してください。</div>
   <section id="results" class="hidden">
@@ -201,7 +203,9 @@ document.querySelector('#searchForm').addEventListener('submit',async e=>{
   e.preventDefault(); const submit=document.querySelector('#submit'),status=document.querySelector('#status');
   submit.disabled=true; document.querySelector('#results').classList.add('hidden'); status.className='status'; status.innerHTML='<span class="spinner"></span>ブラウザを起動して検索結果を読み込んでいます…';
   try{
-    const response=await fetch('/api/fetch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:document.querySelector('#url').value,headless:document.querySelector('#headless').checked})});
+    const activeTab=document.querySelector('#activeTab').checked;
+    if(!activeTab && !document.querySelector('#url').value) throw new Error('URLを入力するか、アクティブタブを選択してください。');
+    const response=await fetch('/api/fetch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:document.querySelector('#url').value,active_tab:activeTab,headless:document.querySelector('#headless').checked})});
     const payload=await response.json(); if(!response.ok)throw new Error(payload.error||'取得に失敗しました。'); data=payload;
     status.textContent=`取得完了: ${payload.title||payload.final_url}`; document.querySelector('#summary').textContent=`${payload.count}件の旅程`;
     document.querySelector('#results').classList.remove('hidden'); render();
@@ -235,4 +239,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

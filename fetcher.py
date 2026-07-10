@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import subprocess
 from urllib.parse import urlparse
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -128,3 +129,51 @@ class BrowserFetcher:
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
             page.wait_for_timeout(700)
 
+
+class BraveActiveTabFetcher(BrowserFetcher):
+    """リモートデバッグ有効なBraveの現在アクティブなタブを取得する。"""
+
+    def __init__(self, *, cdp_url: str = "http://127.0.0.1:9222", timeout_ms: int = 90_000):
+        super().__init__(headless=False, timeout_ms=timeout_ms)
+        self.cdp_url = cdp_url
+
+    def _active_tab_url(self) -> str:
+        script = (
+            'tell application "Brave Browser" to get URL of active tab of front window'
+        )
+        try:
+            result = subprocess.run(
+                ["osascript", "-e", script], capture_output=True, text=True, check=True
+            )
+        except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+            raise FetchError("Braveのアクティブタブを確認できません。Braveを起動してください。") from exc
+        return validate_skyscanner_url(result.stdout.strip())
+
+    def fetch_active(self) -> FetchResult:
+        active_url = self._active_tab_url()
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.connect_over_cdp(self.cdp_url)
+                pages = [page for context in browser.contexts for page in context.pages]
+                page = next((candidate for candidate in pages if candidate.url == active_url), None)
+                if page is None:
+                    page = next((candidate for candidate in pages if candidate.url.startswith(active_url)), None)
+                if page is None:
+                    raise FetchError(
+                        "BraveにアクティブなSkyscannerタブが見つかりません。"
+                        "Braveのリモートデバッグ起動と対象タブを確認してください。"
+                    )
+                page.set_default_timeout(self.timeout_ms)
+                page.locator(self.ticket_selector).first.wait_for(
+                    state="attached", timeout=self.timeout_ms
+                )
+                self._load_visible_results(page)
+                return FetchResult(html=page.content(), final_url=page.url, title=page.title())
+        except FetchError:
+            raise
+        except PlaywrightTimeoutError as exc:
+            raise FetchError("アクティブなBraveタブに検索結果が表示されていません。") from exc
+        except Exception as exc:
+            raise FetchError(
+                "Braveへ接続できません。Braveを --remote-debugging-port=9222 で起動してください。"
+            ) from exc
