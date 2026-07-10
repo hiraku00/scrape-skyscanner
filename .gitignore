@@ -25,4 +25,3 @@ output/
 *.md
 !README.md
 !USAGE.md
-.browser-profile/

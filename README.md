@@ -4,10 +4,7 @@ Skyscannerのフライト検索結果をスクレイピングして、Markdown�
 
 ## 機能
 
-- URLを貼り付けるだけで検索結果を取得するローカルWeb画面
-- JavaScriptで描画された検索結果をPlaywrightで取得
-- 価格順・出発時刻順の並べ替えと、旅程ごとのカード表示
-- MarkdownのコピーとCSVダウンロード
+- 現在アクティブなBraveタブから検索結果を取得
 - Skyscannerのフライト検索結果をスクレイピング
 - フライト情報の自動抽出：
   - 航空会社名
@@ -29,7 +26,6 @@ Skyscannerのフライト検索結果をスクレイピングして、Markdown�
 
 ```bash
 pip install -r requirements.txt
-playwright install chromium
 ```
 
 ## 使用方法
@@ -46,31 +42,7 @@ python3 scraper.py --brave-active
 
 生成されたMarkdownは `output/` に保存され、クリップボードにもコピーされます。
 
-### 2. URLから取得（補助）
-
-ローカルWeb画面を起動します。
-
-```bash
-python3 app.py
-```
-
-ブラウザで `http://127.0.0.1:8765` が開いたら、Skyscannerの検索結果URLを貼り付けて「検索結果を取得」を押します。
-
-現在開いているBraveのタブを使う場合は、Braveのメニューで「表示 → デベロッパー → Apple EventsからのJavaScriptを許可」を一度有効にしてください。Braveを再起動する必要はありません。
-
-- 初回はChromiumの起動に時間がかかる場合があります
-- CAPTCHAや確認画面は、普段使っているBrave上で操作してください
-- 「ブラウザを画面に表示しない」は、通常取得できることを確認してから使用してください
-- 終了するときは、起動したターミナルで `Ctrl+C` を押します
-
-ポートの変更や、起動時に画面を自動で開かない設定もできます。
-
-```bash
-python3 app.py --port 9000
-python3 app.py --no-open
-```
-
-### 3. HTMLをクリップボードから直接取得
+### 2. HTMLをクリップボードから直接取得
 
 ブラウザでSkyscannerの検索結果ページを開き、HTMLをコピーします。
 
@@ -81,13 +53,13 @@ python3 scraper.py
 
 実行されると、クリップボードから自動的にHTMLを読み込み、Markdown表を生成します。
 
-### 4. HTMLファイルから取得
+### 3. HTMLファイルから取得
 
 ```bash
 python3 scraper.py sample.html
 ```
 
-### 5. 出力ファイル名を指定
+### 4. 出力ファイル名を指定
 
 デフォルトでは `output/skyscanner_YYYYMMDD_HHMMSS.md` に保存されます。
 
@@ -95,13 +67,13 @@ python3 scraper.py sample.html
 python3 scraper.py sample.html -o output/my_flights.md
 ```
 
-### 6. 各区間を横に並べた形式で出力
+### 5. 各区間を横に並べた形式で出力
 
 ```bash
 python3 scraper.py sample.html --format compact
 ```
 
-### 7. 従来の詳細形式で出力
+### 6. 従来の詳細形式で出力
 
 ```bash
 python3 scraper.py sample.html --format detailed

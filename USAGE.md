@@ -12,15 +12,7 @@ python3 scraper.py --brave-active
 
 Flight Lens画面を開かず、現在アクティブなBraveタブを取得してMarkdownを生成します。
 
-### パターン2: URLを貼り付ける（補助）
-
-```bash
-python3 app.py
-```
-
-先に `./start-brave.sh` でBraveをリモートデバッグ有効で起動し、BraveでSkyscannerの検索結果を開きます。CAPTCHAが出た場合はBrave上で処理してください。その後、ローカル画面の「現在アクティブなBraveタブを使う」で取得します。結果は旅程ごとのカードで表示され、価格順・出発時刻順に並べ替えられます。MarkdownのコピーとCSV保存にも対応しています。
-
-### パターン3: クリップボードから読み込む
+### パターン2: クリップボードから読み込む
 
 ```bash
 # Skyscannerで検索結果ページのHTMLをコピー
@@ -31,7 +23,7 @@ python3 scraper.py
 #      自動的にクリップボードにもコピーされる
 ```
 
-### パターン4: HTMLファイルから取得
+### パターン3: HTMLファイルから取得
 
 ```bash
 python3 scraper.py flights.html
@@ -39,19 +31,19 @@ python3 scraper.py flights.html
 # 結果は output フォルダに保存されます
 ```
 
-### パターン5: 出力ファイル名を指定
+### パターン4: 出力ファイル名を指定
 
 ```bash
 python3 scraper.py flights.html -o output/my_flights.md
 ```
 
-### パターン6: 各区間を横に並べた形式で出力
+### パターン5: 各区間を横に並べた形式で出力
 
 ```bash
 python3 scraper.py flights.html --format compact
 ```
 
-### パターン7: 従来の詳細形式で出力
+### パターン6: 従来の詳細形式で出力
 
 ```bash
 python3 scraper.py flights.html --format detailed
@@ -185,7 +177,7 @@ done
 2. 検索結果ページが表示されたら、ブラウザでページHTMLを保存
 3. 保存したHTMLファイルを指定して `python3 scraper.py flights.html` を実行
 
-URLから取得する場合は `python3 app.py` でローカルWeb画面を起動してください。推奨方式では、通常のHTTPリクエストやSkyscanner公式APIではなく、BraveのアクティブタブへPlaywrightで接続して取得します。
+現在の推奨方式は、BraveのアクティブタブをAppleScript経由で取得する方法です。
 
 ## 参考情報
 
