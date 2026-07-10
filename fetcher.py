@@ -1,0 +1,130 @@
+"""Skyscannerの検索結果ページをブラウザで取得する。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlparse
+
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import sync_playwright
+
+
+ALLOWED_SKYSCANNER_DOMAINS = (
+    "skyscanner.com",
+    "skyscanner.jp",
+    "skyscanner.net",
+    "skyscanner.co.th",
+)
+
+
+class FetchError(RuntimeError):
+    """検索結果ページを取得できなかった場合のエラー。"""
+
+
+def validate_skyscanner_url(url: str) -> str:
+    """安全なSkyscanner HTTPS URLか検証して正規化する。"""
+    url = url.strip()
+    parsed = urlparse(url)
+    hostname = (parsed.hostname or "").lower().rstrip(".")
+
+    if parsed.scheme != "https":
+        raise ValueError("URLは https:// から始まるものを指定してください。")
+    if parsed.username or parsed.password or parsed.port:
+        raise ValueError("ユーザー情報やポート番号を含むURLは指定できません。")
+    if not any(
+        hostname == domain or hostname.endswith(f".{domain}")
+        for domain in ALLOWED_SKYSCANNER_DOMAINS
+    ):
+        raise ValueError("Skyscannerの検索結果URLを指定してください。")
+    return url
+
+
+@dataclass(frozen=True)
+class FetchResult:
+    html: str
+    final_url: str
+    title: str
+
+
+class BrowserFetcher:
+    """Playwright Chromiumで動的描画後のHTMLを取得する。"""
+
+    ticket_selector = '[class*="FlightsTicket_container"]'
+
+    def __init__(
+        self,
+        *,
+        headless: bool = False,
+        timeout_ms: int = 90_000,
+        profile_dir: Path | None = None,
+    ) -> None:
+        self.headless = headless
+        self.timeout_ms = timeout_ms
+        self.profile_dir = profile_dir or Path(".browser-profile")
+
+    def fetch(self, url: str) -> FetchResult:
+        url = validate_skyscanner_url(url)
+        self.profile_dir.mkdir(parents=True, exist_ok=True)
+
+        try:
+            with sync_playwright() as playwright:
+                context = playwright.chromium.launch_persistent_context(
+                    str(self.profile_dir),
+                    headless=self.headless,
+                    viewport={"width": 1440, "height": 1000},
+                    locale="ja-JP",
+                )
+                try:
+                    page = context.pages[0] if context.pages else context.new_page()
+                    page.set_default_timeout(self.timeout_ms)
+                    page.goto(url, wait_until="domcontentloaded", timeout=self.timeout_ms)
+                    self._accept_cookies(page)
+                    page.locator(self.ticket_selector).first.wait_for(
+                        state="attached", timeout=self.timeout_ms
+                    )
+                    self._load_visible_results(page)
+                    return FetchResult(
+                        html=page.content(),
+                        final_url=page.url,
+                        title=page.title(),
+                    )
+                finally:
+                    context.close()
+        except PlaywrightTimeoutError as exc:
+            raise FetchError(
+                "検索結果の表示を確認できませんでした。ブラウザ上でCAPTCHAや確認画面が"
+                "表示されていないか確認し、もう一度実行してください。"
+            ) from exc
+        except FetchError:
+            raise
+        except Exception as exc:
+            raise FetchError(f"ブラウザでページを取得できませんでした: {exc}") from exc
+
+    def _accept_cookies(self, page) -> None:
+        labels = ("すべて同意", "同意する", "Accept all", "Accept")
+        for label in labels:
+            try:
+                button = page.get_by_role("button", name=label, exact=True)
+                if button.count() and button.first.is_visible():
+                    button.first.click(timeout=2_000)
+                    return
+            except PlaywrightTimeoutError:
+                continue
+
+    def _load_visible_results(self, page) -> None:
+        """遅延描画されるカードを、件数が安定するまで読み込む。"""
+        previous_count = -1
+        stable_rounds = 0
+        for _ in range(12):
+            count = page.locator(self.ticket_selector).count()
+            if count == previous_count:
+                stable_rounds += 1
+            else:
+                stable_rounds = 0
+            if stable_rounds >= 2:
+                break
+            previous_count = count
+            page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+            page.wait_for_timeout(700)
+

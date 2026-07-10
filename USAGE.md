@@ -2,7 +2,15 @@
 
 ## 基本的な流れ
 
-### パターン1: クリップボード優先（推奨）
+### パターン1: URLを貼り付ける（推奨）
+
+```bash
+python3 app.py
+```
+
+自動的に開くローカル画面へSkyscannerの検索結果URLを貼り付けます。結果は旅程ごとのカードで表示され、価格順・出発時刻順に並べ替えられます。MarkdownのコピーとCSV保存にも対応しています。
+
+### パターン2: クリップボードから読み込む
 
 ```bash
 # Skyscannerで検索結果ページのHTMLをコピー
@@ -13,7 +21,7 @@ python3 scraper.py
 #      自動的にクリップボードにもコピーされる
 ```
 
-### パターン2: HTMLファイルから取得
+### パターン3: HTMLファイルから取得
 
 ```bash
 python3 scraper.py flights.html
@@ -21,19 +29,19 @@ python3 scraper.py flights.html
 # 結果は output フォルダに保存されます
 ```
 
-### パターン3: 出力ファイル名を指定
+### パターン4: 出力ファイル名を指定
 
 ```bash
 python3 scraper.py flights.html -o output/my_flights.md
 ```
 
-### パターン4: 各区間を横に並べた形式で出力
+### パターン5: 各区間を横に並べた形式で出力
 
 ```bash
 python3 scraper.py flights.html --format compact
 ```
 
-### パターン5: 従来の詳細形式で出力
+### パターン6: 従来の詳細形式で出力
 
 ```bash
 python3 scraper.py flights.html --format detailed
@@ -167,7 +175,7 @@ done
 2. 検索結果ページが表示されたら、ブラウザでページHTMLを保存
 3. 保存したHTMLファイルを指定して `python3 scraper.py flights.html` を実行
 
-現在のスクリプトはURLの直接指定や、SkyscannerへのHTTPリクエストによる取得には対応していません。
+URLから取得する場合は `python3 app.py` でローカルWeb画面を起動してください。通常のHTTPリクエストやSkyscanner公式APIではなく、PlaywrightのChromiumで検索結果ページを表示して取得します。
 
 ## 参考情報
 

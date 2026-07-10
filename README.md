@@ -4,6 +4,10 @@ Skyscannerのフライト検索結果をスクレイピングして、Markdown�
 
 ## 機能
 
+- URLを貼り付けるだけで検索結果を取得するローカルWeb画面
+- JavaScriptで描画された検索結果をPlaywrightで取得
+- 価格順・出発時刻順の並べ替えと、旅程ごとのカード表示
+- MarkdownのコピーとCSVダウンロード
 - Skyscannerのフライト検索結果をスクレイピング
 - フライト情報の自動抽出：
   - 航空会社名
@@ -24,12 +28,35 @@ Skyscannerのフライト検索結果をスクレイピングして、Markdown�
 ### 必須パッケージ
 
 ```bash
-pip install beautifulsoup4
+pip install -r requirements.txt
+playwright install chromium
 ```
 
 ## 使用方法
 
-### 1. HTMLをクリップボードから直接取得（推奨）
+### 1. URLから取得（推奨）
+
+ローカルWeb画面を起動します。
+
+```bash
+python3 app.py
+```
+
+ブラウザで `http://127.0.0.1:8765` が開いたら、Skyscannerの検索結果URLを貼り付けて「検索結果を取得」を押します。
+
+- 初回はChromiumの起動に時間がかかる場合があります
+- CAPTCHAや確認画面が表示された場合は、開いたChromium上で操作してください
+- 「ブラウザを画面に表示しない」は、通常取得できることを確認してから使用してください
+- 終了するときは、起動したターミナルで `Ctrl+C` を押します
+
+ポートの変更や、起動時に画面を自動で開かない設定もできます。
+
+```bash
+python3 app.py --port 9000
+python3 app.py --no-open
+```
+
+### 2. HTMLをクリップボードから直接取得
 
 ブラウザでSkyscannerの検索結果ページを開き、HTMLをコピーします。
 
@@ -40,13 +67,13 @@ python3 scraper.py
 
 実行されると、クリップボードから自動的にHTMLを読み込み、Markdown表を生成します。
 
-### 2. HTMLファイルから取得
+### 3. HTMLファイルから取得
 
 ```bash
 python3 scraper.py sample.html
 ```
 
-### 3. 出力ファイル名を指定
+### 4. 出力ファイル名を指定
 
 デフォルトでは `output/skyscanner_YYYYMMDD_HHMMSS.md` に保存されます。
 
@@ -54,13 +81,13 @@ python3 scraper.py sample.html
 python3 scraper.py sample.html -o output/my_flights.md
 ```
 
-### 4. 各区間を横に並べた形式で出力
+### 5. 各区間を横に並べた形式で出力
 
 ```bash
 python3 scraper.py sample.html --format compact
 ```
 
-### 5. 従来の詳細形式で出力
+### 6. 従来の詳細形式で出力
 
 ```bash
 python3 scraper.py sample.html --format detailed
@@ -123,8 +150,10 @@ optional arguments:
 
 ## 注意事項
 
-- 現在のスクリプトはURLの直接指定には対応していません
-- 入力には、クリップボードにコピーしたHTML、または保存済みのHTMLファイルを使用します
+- URL取得にはSkyscanner公式APIではなく、ローカルで起動するPlaywrightブラウザを使用します
+- URL入力は安全のためHTTPSのSkyscannerドメインだけを受け付けます
+- Skyscanner側の確認画面やサイト構造の変更により、取得できない場合があります
+- 従来どおり、クリップボードにコピーしたHTMLや保存済みHTMLファイルも使用できます
 - HTMLの構造が変わった場合、このスクリプトの更新が必要な場合があります
 
 ## トラブルシューティング
