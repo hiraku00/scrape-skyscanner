@@ -39,8 +39,8 @@ playwright install chromium
 Flight Lens画面を開かず、現在Braveで表示しているSkyscannerページを直接取得できます。
 
 ```bash
-./start-brave.sh
 # BraveでSkyscannerを開き、必要ならCAPTCHAを処理
+# 初回のみ: 表示 → デベロッパー → Apple EventsからのJavaScriptを許可
 python3 scraper.py --brave-active
 ```
 
@@ -56,7 +56,7 @@ python3 app.py
 
 ブラウザで `http://127.0.0.1:8765` が開いたら、Skyscannerの検索結果URLを貼り付けて「検索結果を取得」を押します。
 
-現在開いているBraveのタブを使う場合は、先に別ターミナルで `./start-brave.sh` を実行し、BraveでSkyscannerを開いてください。CAPTCHAを通過した後、画面の「現在アクティブなBraveタブを使う」で取得できます。Brave接続にはリモートデバッグポート9222を使用します。
+現在開いているBraveのタブを使う場合は、Braveのメニューで「表示 → デベロッパー → Apple EventsからのJavaScriptを許可」を一度有効にしてください。Braveを再起動する必要はありません。
 
 - 初回はChromiumの起動に時間がかかる場合があります
 - CAPTCHAや確認画面は、普段使っているBrave上で操作してください

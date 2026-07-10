@@ -177,3 +177,36 @@ class BraveActiveTabFetcher(BrowserFetcher):
             raise FetchError(
                 "Braveへ接続できません。Braveを --remote-debugging-port=9222 で起動してください。"
             ) from exc
+
+
+class BraveAppleScriptFetcher:
+    """macOSのApple Eventsで、現在のBraveタブのDOMを直接取得する。"""
+
+    def fetch_active(self) -> FetchResult:
+        url_script = 'tell application "Brave Browser" to get URL of active tab of front window'
+        html_script = (
+            'tell application "Brave Browser" to execute active tab of front window '
+            'javascript "document.documentElement.outerHTML"'
+        )
+        try:
+            url_result = subprocess.run(
+                ["osascript", "-e", url_script], capture_output=True, text=True, check=True
+            )
+            active_url = validate_skyscanner_url(url_result.stdout.strip())
+            html_result = subprocess.run(
+                ["osascript", "-e", html_script], capture_output=True, text=True, check=True
+            )
+        except FileNotFoundError as exc:
+            raise FetchError("macOSのosascriptが見つかりません。") from exc
+        except subprocess.CalledProcessError as exc:
+            details = (exc.stderr or exc.stdout or "").strip()
+            if "turned off" in details or "Apple Events" in details:
+                raise FetchError(
+                    "Braveで『表示 → デベロッパー → Apple EventsからのJavaScriptを許可』を"
+                    "一度有効にしてから再実行してください。"
+                ) from exc
+            raise FetchError(f"Braveのアクティブタブを取得できません: {details}") from exc
+        html_source = html_result.stdout
+        if not html_source or "<html" not in html_source.lower():
+            raise FetchError("BraveのアクティブタブからHTMLを取得できませんでした。")
+        return FetchResult(html=html_source, final_url=active_url, title="Brave active tab")

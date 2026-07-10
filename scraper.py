@@ -14,7 +14,7 @@ from typing import List, Dict, Optional
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup, Tag
-from fetcher import BraveActiveTabFetcher, FetchError
+from fetcher import BraveAppleScriptFetcher, FetchError
 
 
 class SkyscannerScraper:
@@ -475,7 +475,7 @@ def main():
     if args.brave_active:
         print("現在アクティブなBraveタブからHTMLを取得しています...", file=sys.stderr)
         try:
-            result = BraveActiveTabFetcher().fetch_active()
+            result = BraveAppleScriptFetcher().fetch_active()
             html_source = result.html
         except FetchError as exc:
             print(str(exc), file=sys.stderr)

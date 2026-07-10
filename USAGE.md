@@ -5,8 +5,8 @@
 ### パターン1: 現在のBraveタブから取得（推奨）
 
 ```bash
-./start-brave.sh
 # BraveでSkyscannerを開く
+# 初回のみBraveの「表示 → デベロッパー → Apple EventsからのJavaScriptを許可」を有効化
 python3 scraper.py --brave-active
 ```
 
