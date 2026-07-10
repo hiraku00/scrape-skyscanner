@@ -2,7 +2,17 @@
 
 ## 基本的な流れ
 
-### パターン1: クリップボード優先（推奨）
+### パターン1: 現在のBraveタブから取得（推奨）
+
+```bash
+# BraveでSkyscannerを開く
+# 初回のみBraveの「表示 → デベロッパー → Apple EventsからのJavaScriptを許可」を有効化
+python3 scraper.py --brave-active
+```
+
+Flight Lens画面を開かず、現在アクティブなBraveタブを取得してMarkdownを生成します。
+
+### パターン2: クリップボードから読み込む
 
 ```bash
 # Skyscannerで検索結果ページのHTMLをコピー
@@ -13,7 +23,7 @@ python3 scraper.py
 #      自動的にクリップボードにもコピーされる
 ```
 
-### パターン2: HTMLファイルから取得
+### パターン3: HTMLファイルから取得
 
 ```bash
 python3 scraper.py flights.html
@@ -21,10 +31,25 @@ python3 scraper.py flights.html
 # 結果は output フォルダに保存されます
 ```
 
-### パターン3: 出力ファイル名を指定
+### パターン4: 出力ファイル名を指定
 
 ```bash
 python3 scraper.py flights.html -o output/my_flights.md
+```
+
+### パターン5: 各区間を横に並べた形式で出力
+
+```bash
+python3 scraper.py flights.html --format compact
+```
+
+### パターン6: 従来の詳細形式で出力
+
+```bash
+python3 scraper.py flights.html --format detailed
+
+# または
+python3 scraper.py flights.html --detailed
 ```
 
 ## 複数の検索条件での使用例
@@ -66,9 +91,11 @@ Markdownで生成された表は、以下の方法でスプレッドシートに
 スクリプトを実行後、生成されたMarkdown表から以下の情報で絞り込みができます：
 
 - **価格で絞り込み**：「価格」列でソート
-- **所要時間で絞り込み**：「区間1所要時間」「区間2所要時間」などで絞り込み
-- **航空会社で絞り込み**：「航空会社」列でフィルター
-- **出発時間で絞り込み**：「区間1出発時刻」「区間2出発時刻」などで絞り込み
+- **出発地で絞り込み**：「出発地」列でフィルター
+- **到着地で絞り込み**：「到着地」列でフィルター
+- **出発時間で絞り込み**：「出発時刻」列で絞り込み
+
+各区間を1行にまとめて横に比較したい場合は `--format compact`、航空会社、所要時間、経由情報、予約リンクも含めて確認したい場合は `--format detailed` または `--detailed` を指定します。
 
 ## トラブルシューティング
 
@@ -150,7 +177,7 @@ done
 2. 検索結果ページが表示されたら、ブラウザでページHTMLを保存
 3. 保存したHTMLファイルを指定して `python3 scraper.py flights.html` を実行
 
-現在のスクリプトはURLの直接指定や、SkyscannerへのHTTPリクエストによる取得には対応していません。
+現在の推奨方式は、BraveのアクティブタブをAppleScript経由で取得する方法です。
 
 ## 参考情報
 

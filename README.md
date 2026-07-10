@@ -4,6 +4,7 @@ Skyscannerのフライト検索結果をスクレイピングして、Markdown�
 
 ## 機能
 
+- 現在アクティブなBraveタブから検索結果を取得
 - Skyscannerのフライト検索結果をスクレイピング
 - フライト情報の自動抽出：
   - 航空会社名
@@ -13,7 +14,9 @@ Skyscannerのフライト検索結果をスクレイピングして、Markdown�
   - 各区間の直行便/経由便情報
   - 価格
   - 予約リンク
-- 区間数に応じたMarkdown形式の表で出力
+- 旅程ごとに各区間の空港・時刻を縦に並べたMarkdown形式の表で出力
+- オプションで各区間を横に並べたコンパクト形式も出力
+- オプションで航空会社、所要時間、経由情報、予約リンクを含む詳細形式も出力
 - 自動ファイル名生成（タイムスタンプベース）
 - クリップボード自動保存
 
@@ -22,12 +25,24 @@ Skyscannerのフライト検索結果をスクレイピングして、Markdown�
 ### 必須パッケージ
 
 ```bash
-pip install beautifulsoup4
+pip install -r requirements.txt
 ```
 
 ## 使用方法
 
-### 1. HTMLをクリップボードから直接取得（推奨）
+### 1. 現在のBraveタブから取得（推奨）
+
+Flight Lens画面を開かず、現在Braveで表示しているSkyscannerページを直接取得できます。
+
+```bash
+# BraveでSkyscannerを開き、必要ならCAPTCHAを処理
+# 初回のみ: 表示 → デベロッパー → Apple EventsからのJavaScriptを許可
+python3 scraper.py --brave-active
+```
+
+生成されたMarkdownは `output/` に保存され、クリップボードにもコピーされます。
+
+### 2. HTMLをクリップボードから直接取得
 
 ブラウザでSkyscannerの検索結果ページを開き、HTMLをコピーします。
 
@@ -38,19 +53,33 @@ python3 scraper.py
 
 実行されると、クリップボードから自動的にHTMLを読み込み、Markdown表を生成します。
 
-### 2. HTMLファイルから取得
+### 3. HTMLファイルから取得
 
 ```bash
 python3 scraper.py sample.html
 ```
 
-### 3. 出力ファイル名を指定
+### 4. 出力ファイル名を指定
 
 デフォルトでは `output/skyscanner_YYYYMMDD_HHMMSS.md` に保存されます。
 
 ```bash
 python3 scraper.py sample.html -o output/my_flights.md
 ```
+
+### 5. 各区間を横に並べた形式で出力
+
+```bash
+python3 scraper.py sample.html --format compact
+```
+
+### 6. 従来の詳細形式で出力
+
+```bash
+python3 scraper.py sample.html --format detailed
+```
+
+`--detailed` でも同じ詳細形式を出力できます。
 
 ## HTML取得方法
 
@@ -69,11 +98,12 @@ python3 scraper.py sample.html -o output/my_flights.md
 
 ## 出力例
 
-| 航空会社 | 区間1出発時刻 | 区間1出発地 | 区間1到着地 | 区間1到着時刻 | 区間1所要時間 | 区間1経由 | 区間2出発時刻 | 区間2出発地 | 区間2到着地 | 区間2到着時刻 | 区間2所要時間 | 区間2経由 | 価格 | 詳細 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| タイ・エアアジア X + ZIPAIR | 1:15 | DMK | NRT | 9:45 | 6時間30分 | 直行便 | 17:00 | NRT | BKK | 21:40 | 6時間40分 | 直行便 | ¥64,448 | [Link](https://www.skyscanner.jp/...) |
+| No | 価格 | 出発地 | 出発時刻 | 到着地 | 到着時刻 |
+|---|---|---|---|---|---|
+| 1 | ¥64,448 | DMK | 1:15 | NRT | 9:45 |
+| | | NRT | 17:00 | BKK | 21:40 |
 
-検索結果に3区間以上の旅程が含まれる場合は、`区間3...` の列が自動的に追加されます。
+1つの旅程に複数区間が含まれる場合、2区間目以降は `No` と `価格` を空欄にして同じ旅程として並べます。
 
 ## クリップボード機能
 
@@ -88,7 +118,7 @@ python3 scraper.py sample.html -o output/my_flights.md
 ## オプション
 
 ```
-usage: scraper.py [-h] [-o OUTPUT] [source]
+usage: scraper.py [-h] [-o OUTPUT] [--format {stacked,compact,detailed}] [--detailed] [source]
 
 Skyscannerのフライト検索結果をスクレイピングしてMarkdown表で出力
 
@@ -96,15 +126,20 @@ positional arguments:
   source              HTMLソースファイル（指定しない場合はクリップボードから読み込み）
 
 optional arguments:
-  -h, --help          ヘルプを表示
-  -o, --output OUTPUT 出力ファイル（指定しない場合は自動生成）
+  -h, --help            ヘルプを表示
+  -o, --output OUTPUT   出力ファイル（指定しない場合は自動生成）
+  --format {stacked,compact,detailed}
+                        出力形式（stacked: 旅程ごとに区間を縦並び、compact: 区間を横並び、detailed: 従来の詳細形式）
+  --detailed            従来の詳細形式で出力（--format detailed と同じ）
 
 ```
 
 ## 注意事項
 
-- 現在のスクリプトはURLの直接指定には対応していません
-- 入力には、クリップボードにコピーしたHTML、または保存済みのHTMLファイルを使用します
+- URL取得にはSkyscanner公式APIを使わず、リモートデバッグ接続したBraveのアクティブタブを使用します
+- URL入力は安全のためHTTPSのSkyscannerドメインだけを受け付けます
+- Skyscanner側の確認画面やサイト構造の変更により、取得できない場合があります
+- 従来どおり、クリップボードにコピーしたHTMLや保存済みHTMLファイルも使用できます
 - HTMLの構造が変わった場合、このスクリプトの更新が必要な場合があります
 
 ## トラブルシューティング
