@@ -14,6 +14,7 @@ from typing import List, Dict, Optional
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup, Tag
+from fetcher import BraveActiveTabFetcher, FetchError
 
 
 class SkyscannerScraper:
@@ -459,11 +460,27 @@ def main():
         action="store_true",
         help="従来の詳細形式で出力（--format detailed と同じ）",
     )
+    parser.add_argument(
+        "--brave-active",
+        action="store_true",
+        help="現在アクティブなBraveタブのHTMLを取得（リモートデバッグ起動が必要）",
+    )
 
     args = parser.parse_args()
 
     # HTMLソースを読み込む
-    if args.source:
+    if args.brave_active and args.source:
+        parser.error("--brave-active と source は同時に指定できません")
+
+    if args.brave_active:
+        print("現在アクティブなBraveタブからHTMLを取得しています...", file=sys.stderr)
+        try:
+            result = BraveActiveTabFetcher().fetch_active()
+            html_source = result.html
+        except FetchError as exc:
+            print(str(exc), file=sys.stderr)
+            sys.exit(1)
+    elif args.source:
         print(f"Loading HTML from file: {args.source}", file=sys.stderr)
         html_source = load_html_from_file(args.source)
     else:

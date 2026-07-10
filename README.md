@@ -34,7 +34,19 @@ playwright install chromium
 
 ## 使用方法
 
-### 1. URLから取得（推奨）
+### 1. 現在のBraveタブから取得（推奨）
+
+Flight Lens画面を開かず、現在Braveで表示しているSkyscannerページを直接取得できます。
+
+```bash
+./start-brave.sh
+# BraveでSkyscannerを開き、必要ならCAPTCHAを処理
+python3 scraper.py --brave-active
+```
+
+生成されたMarkdownは `output/` に保存され、クリップボードにもコピーされます。
+
+### 2. URLから取得（補助）
 
 ローカルWeb画面を起動します。
 
@@ -58,7 +70,7 @@ python3 app.py --port 9000
 python3 app.py --no-open
 ```
 
-### 2. HTMLをクリップボードから直接取得
+### 3. HTMLをクリップボードから直接取得
 
 ブラウザでSkyscannerの検索結果ページを開き、HTMLをコピーします。
 
@@ -69,13 +81,13 @@ python3 scraper.py
 
 実行されると、クリップボードから自動的にHTMLを読み込み、Markdown表を生成します。
 
-### 3. HTMLファイルから取得
+### 4. HTMLファイルから取得
 
 ```bash
 python3 scraper.py sample.html
 ```
 
-### 4. 出力ファイル名を指定
+### 5. 出力ファイル名を指定
 
 デフォルトでは `output/skyscanner_YYYYMMDD_HHMMSS.md` に保存されます。
 
@@ -83,13 +95,13 @@ python3 scraper.py sample.html
 python3 scraper.py sample.html -o output/my_flights.md
 ```
 
-### 5. 各区間を横に並べた形式で出力
+### 6. 各区間を横に並べた形式で出力
 
 ```bash
 python3 scraper.py sample.html --format compact
 ```
 
-### 6. 従来の詳細形式で出力
+### 7. 従来の詳細形式で出力
 
 ```bash
 python3 scraper.py sample.html --format detailed

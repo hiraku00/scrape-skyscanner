@@ -2,7 +2,17 @@
 
 ## 基本的な流れ
 
-### パターン1: URLを貼り付ける（推奨）
+### パターン1: 現在のBraveタブから取得（推奨）
+
+```bash
+./start-brave.sh
+# BraveでSkyscannerを開く
+python3 scraper.py --brave-active
+```
+
+Flight Lens画面を開かず、現在アクティブなBraveタブを取得してMarkdownを生成します。
+
+### パターン2: URLを貼り付ける（補助）
 
 ```bash
 python3 app.py
@@ -10,7 +20,7 @@ python3 app.py
 
 先に `./start-brave.sh` でBraveをリモートデバッグ有効で起動し、BraveでSkyscannerの検索結果を開きます。CAPTCHAが出た場合はBrave上で処理してください。その後、ローカル画面の「現在アクティブなBraveタブを使う」で取得します。結果は旅程ごとのカードで表示され、価格順・出発時刻順に並べ替えられます。MarkdownのコピーとCSV保存にも対応しています。
 
-### パターン2: クリップボードから読み込む
+### パターン3: クリップボードから読み込む
 
 ```bash
 # Skyscannerで検索結果ページのHTMLをコピー
@@ -21,7 +31,7 @@ python3 scraper.py
 #      自動的にクリップボードにもコピーされる
 ```
 
-### パターン3: HTMLファイルから取得
+### パターン4: HTMLファイルから取得
 
 ```bash
 python3 scraper.py flights.html
@@ -29,19 +39,19 @@ python3 scraper.py flights.html
 # 結果は output フォルダに保存されます
 ```
 
-### パターン4: 出力ファイル名を指定
+### パターン5: 出力ファイル名を指定
 
 ```bash
 python3 scraper.py flights.html -o output/my_flights.md
 ```
 
-### パターン5: 各区間を横に並べた形式で出力
+### パターン6: 各区間を横に並べた形式で出力
 
 ```bash
 python3 scraper.py flights.html --format compact
 ```
 
-### パターン6: 従来の詳細形式で出力
+### パターン7: 従来の詳細形式で出力
 
 ```bash
 python3 scraper.py flights.html --format detailed
