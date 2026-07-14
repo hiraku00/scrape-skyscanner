@@ -5,6 +5,7 @@ Skyscannerのフライト検索結果をスクレイピングしてMarkdown表�
 
 import argparse
 import html
+import json
 import re
 import subprocess
 import sys
@@ -17,22 +18,50 @@ from bs4 import BeautifulSoup, Tag
 from fetcher import BraveAppleScriptFetcher, FetchError
 
 
+AIRLINE_ALIASES_PATH = Path(__file__).with_name("airline_aliases.json")
+
+
+def load_airline_aliases(path: Path = AIRLINE_ALIASES_PATH) -> Dict[str, str]:
+    """航空会社名の読み替え表を読み込む。"""
+    if not path.exists():
+        return {}
+
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            aliases = json.load(f)
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"航空会社名の読み替え表を読み込めません: {exc}", file=sys.stderr)
+        return {}
+
+    return {
+        str(original): str(alias)
+        for original, alias in aliases.items()
+        if str(original).strip() and str(alias).strip()
+    }
+
+
 class SkyscannerScraper:
     """Skyscannerのフライト情報をスクレイピング"""
 
-    def __init__(self, html_source: str):
+    def __init__(self, html_source: str, airline_aliases: Optional[Dict[str, str]] = None):
         """
         Args:
             html_source: HTMLソースコード
         """
         self.soup = BeautifulSoup(html_source, "html.parser")
         self.flights = []
+        self.airline_aliases = airline_aliases if airline_aliases is not None else load_airline_aliases()
 
     def _clean_text(self, text: str) -> str:
         """テキストをクリーンアップ（改行、余分なスペースを削除）"""
         # 改行を削除し、スペースを正規化
         text = re.sub(r"\s+", " ", text)
         return text.strip()
+
+    def _normalize_airline(self, airline: str) -> str:
+        """読み替え表に従って航空会社名を短くする。"""
+        airline = self._clean_text(airline)
+        return self.airline_aliases.get(airline, airline)
 
     def parse(self) -> List[Dict[str, str]]:
         """フライト情報を抽出"""
@@ -116,26 +145,55 @@ class SkyscannerScraper:
             if logo_label:
                 text = logo_label.get_text(strip=True)
                 # 改行やスペースをクリーンアップ
-                return self._clean_text(text)
+                return self._normalize_airline(text)
 
             # パートナーシップ情報を探す
             partnership = ticket.find(class_=re.compile(r"TicketBody_partnershipRow"))
             if partnership:
                 text = partnership.get_text(strip=True)
-                return self._clean_text(text)
+                return self._normalize_airline(text)
 
             return ""
         except Exception:
             return ""
 
+    def _extract_airline_from_container(self, container: Tag) -> str:
+        """指定コンテナ内から航空会社名を抽出する。"""
+        logo_label = container.find(class_=re.compile(r"LogoImage_label"))
+        if logo_label:
+            text = logo_label.get_text(strip=True)
+            if text:
+                return self._normalize_airline(text)
+
+        image = container.find(
+            ["img", "svg"],
+            attrs={
+                "alt": True,
+            },
+        )
+        if image:
+            alt = image.get("alt", "")
+            if alt:
+                return self._normalize_airline(alt)
+
+        labelled = container.find(attrs={"aria-label": True})
+        if labelled:
+            label = labelled.get("aria-label", "")
+            if label and not re.search(r"\d|出発|到着|時刻|経由|直行", label):
+                return self._normalize_airline(label)
+
+        return ""
+
     def _extract_legs(self, ticket: Tag) -> List[Dict[str, str]]:
         """フライト区間情報を抽出"""
         legs = []
         try:
+            fallback_airlines = self._extract_airlines(ticket)
             leg_details = ticket.find_all(class_=re.compile(r"LegDetails_container"))
 
             for leg in leg_details:
                 leg_info = {
+                    "airline": self._extract_airline_from_container(leg) or fallback_airlines,
                     "departure_time": self._get_leg_time(leg, "depart"),
                     "departure_airport": self._get_leg_airport(leg, "depart"),
                     "arrival_time": self._get_leg_time(leg, "arrival"),
@@ -234,6 +292,15 @@ class SkyscannerScraper:
         text = text.replace("\r", " ")
         return text
 
+    def _booking_markdown_link(self, flight: Dict[str, str]) -> str:
+        """予約リンクをMarkdownリンク形式で返す。"""
+        booking_url = flight.get("booking_url")
+        if not booking_url:
+            return ""
+        full_url = convert_to_full_url(booking_url)
+        safe_url = full_url.replace("|", "%7C")
+        return f"[link]({safe_url})"
+
     def to_markdown_table(self, output_format: str = "stacked") -> str:
         """Markdown形式の表に変換"""
         if output_format == "compact":
@@ -247,7 +314,7 @@ class SkyscannerScraper:
         if not self.flights:
             return "No flights found."
 
-        headers = ["No", "価格", "出発地", "出発時刻", "到着地", "到着時刻"]
+        headers = ["No", "価格", "航空会社", "出発地", "出発時刻", "到着地", "到着時刻", "詳細"]
         separator = "|" + "|".join(["---"] * len(headers)) + "|"
         header_row = "|" + "|".join(headers) + "|"
 
@@ -258,10 +325,12 @@ class SkyscannerScraper:
                 row = [
                     str(flight_index) if leg_index == 0 else "",
                     self._escape_markdown_cell(flight["price"]) if leg_index == 0 else "",
+                    self._escape_markdown_cell(leg.get("airline", "")),
                     self._escape_markdown_cell(leg.get("departure_airport", "")),
                     self._escape_markdown_cell(leg.get("departure_time", "")),
                     self._escape_markdown_cell(leg.get("arrival_airport", "")),
                     self._escape_markdown_cell(leg.get("arrival_time", "")),
+                    self._booking_markdown_link(flight) if leg_index == 0 else "",
                 ]
                 rows.append("|" + "|".join(row) + "|")
 
@@ -277,11 +346,13 @@ class SkyscannerScraper:
         headers = ["価格"]
         for idx in range(1, max_legs + 1):
             headers.extend([
+                f"区{idx}航空会社",
                 f"区{idx}出発地",
                 f"区{idx}出発時刻",
                 f"区{idx}到着地",
                 f"区{idx}到着時刻",
             ])
+        headers.append("詳細")
 
         separator = "|" + "|".join(["---"] * len(headers)) + "|"
         header_row = "|" + "|".join(headers) + "|"
@@ -291,6 +362,7 @@ class SkyscannerScraper:
             row = [self._escape_markdown_cell(flight["price"])]
             for leg in flight.get("legs", []):
                 row.extend([
+                    self._escape_markdown_cell(leg.get("airline", "")),
                     self._escape_markdown_cell(leg.get("departure_airport", "")),
                     self._escape_markdown_cell(leg.get("departure_time", "")),
                     self._escape_markdown_cell(leg.get("arrival_airport", "")),
@@ -299,8 +371,9 @@ class SkyscannerScraper:
 
             missing_legs = max_legs - len(flight.get("legs", []))
             for _ in range(missing_legs):
-                row.extend(["", "", "", ""])
+                row.extend(["", "", "", "", ""])
 
+            row.append(self._booking_markdown_link(flight))
             rows.append("|" + "|".join(row) + "|")
 
         table = f"{header_row}\n{separator}\n" + "\n".join(rows)
@@ -312,9 +385,10 @@ class SkyscannerScraper:
             return "No flights found."
 
         max_legs = max(len(flight.get("legs", [])) for flight in self.flights)
-        headers = ["航空会社"]
+        headers = []
         for idx in range(1, max_legs + 1):
             headers.extend([
+                f"区間{idx}航空会社",
                 f"区間{idx}出発時刻",
                 f"区間{idx}出発地",
                 f"区間{idx}到着地",
@@ -329,15 +403,10 @@ class SkyscannerScraper:
 
         rows = []
         for flight in self.flights:
-            url_link = ""
-            if flight.get("booking_url"):
-                full_url = convert_to_full_url(flight["booking_url"])
-                safe_url = full_url.replace("|", "%7C")
-                url_link = f"[Link]({safe_url})"
-
-            row = [self._escape_markdown_cell(flight["airlines"])]
+            row = []
             for leg in flight.get("legs", []):
                 row.extend([
+                    self._escape_markdown_cell(leg.get("airline", "")),
                     self._escape_markdown_cell(leg.get("departure_time", "")),
                     self._escape_markdown_cell(leg.get("departure_airport", "")),
                     self._escape_markdown_cell(leg.get("arrival_airport", "")),
@@ -349,11 +418,11 @@ class SkyscannerScraper:
             # 足りない区間は空欄で埋める
             missing_legs = max_legs - len(flight.get("legs", []))
             for _ in range(missing_legs):
-                row.extend(["", "", "", "", "", ""])
+                row.extend(["", "", "", "", "", "", ""])
 
             row.extend([
                 self._escape_markdown_cell(flight["price"]),
-                url_link,
+                self._booking_markdown_link(flight),
             ])
             rows.append("|" + "|".join(row) + "|")
 
@@ -406,6 +475,74 @@ def convert_to_full_url(relative_url: str) -> str:
     return f"{base_url}{relative_url}"
 
 
+def _format_skyscanner_code(code: str) -> str:
+    """Skyscannerの場所コードを表示用の3文字コードに寄せる。"""
+    normalized = code.strip().upper()
+    if len(normalized) == 4 and normalized[-1] in {"A", "T"}:
+        return normalized[:3]
+    return normalized
+
+
+def _format_trip_date(raw_date: str) -> str:
+    """URL内の日付を 8/9(日) 形式に変換する。"""
+    if re.fullmatch(r"\d{6}", raw_date):
+        date = datetime.strptime(raw_date, "%y%m%d")
+    else:
+        date = datetime.strptime(raw_date, "%Y-%m-%d")
+    weekdays = ["月", "火", "水", "木", "金", "土", "日"]
+    return f"{date.month}/{date.day}({weekdays[date.weekday()]})"
+
+
+def _format_trip_line(raw_date: str, origin: str, destination: str) -> str:
+    return (
+        f"{_format_trip_date(raw_date)} : "
+        f"{_format_skyscanner_code(origin)} -> {_format_skyscanner_code(destination)}"
+    )
+
+
+def _extract_trip_lines_from_url(source_url: str) -> List[str]:
+    """Skyscanner URLから旅程行を抽出する。"""
+    parsed = urlparse(source_url)
+    parts = [part for part in parsed.path.split("/") if part]
+    if len(parts) < 2 or parts[0] != "transport":
+        return []
+
+    try:
+        if parts[1] == "flights" and len(parts) >= 5:
+            origin, destination, outbound_date = parts[2], parts[3], parts[4]
+            lines = [_format_trip_line(outbound_date, origin, destination)]
+            if len(parts) >= 6:
+                lines.append(_format_trip_line(parts[5], destination, origin))
+            return lines
+
+        if parts[1] == "d":
+            trip_parts = parts[2:]
+            lines = []
+            for index in range(0, len(trip_parts) - 2, 3):
+                origin, trip_date, destination = trip_parts[index:index + 3]
+                lines.append(_format_trip_line(trip_date, origin, destination))
+            return lines
+    except ValueError:
+        return []
+
+    return []
+
+
+def build_source_markdown_header(source_url: Optional[str]) -> str:
+    """抽出元URLとURL由来の旅程をMarkdownヘッダーにする。"""
+    if not source_url:
+        return ""
+
+    trip_lines = _extract_trip_lines_from_url(source_url)
+    safe_url = source_url.replace("|", "%7C")
+    lines = []
+    if trip_lines:
+        lines.append(f"# {trip_lines[0]}")
+        lines.extend(trip_lines[1:])
+    lines.append(f"[URL]({safe_url})")
+    return "\n".join(lines)
+
+
 def load_html_from_file(filepath: str) -> str:
     """HTMLをファイルから読み込む"""
     path = Path(filepath)
@@ -442,7 +579,7 @@ def main():
     parser.add_argument(
         "source",
         nargs="?",
-        help="HTMLソースファイル（指定しない場合はクリップボードから読み込み）",
+        help="HTMLソースファイル（指定しない場合はBraveのアクティブタブから読み込み）",
     )
     parser.add_argument(
         "-o",
@@ -463,29 +600,38 @@ def main():
     parser.add_argument(
         "--brave-active",
         action="store_true",
-        help="現在アクティブなBraveタブのHTMLを取得（リモートデバッグ起動が必要）",
+        help="現在アクティブなBraveタブのHTMLを取得（デフォルト動作）",
+    )
+    parser.add_argument(
+        "--clipboard",
+        action="store_true",
+        help="従来どおりクリップボードからHTMLを読み込む",
     )
 
     args = parser.parse_args()
 
     # HTMLソースを読み込む
-    if args.brave_active and args.source:
-        parser.error("--brave-active と source は同時に指定できません")
+    fetch_modes = [bool(args.brave_active), bool(args.clipboard), bool(args.source)]
+    if sum(fetch_modes) > 1:
+        parser.error("--brave-active, --clipboard, source は同時に指定できません")
 
-    if args.brave_active:
+    source_url = None
+    if args.source:
+        print(f"Loading HTML from file: {args.source}", file=sys.stderr)
+        html_source = load_html_from_file(args.source)
+    elif args.clipboard:
+        print("Loading HTML from clipboard...", file=sys.stderr)
+        html_source = load_html_from_clipboard()
+    else:
         print("現在アクティブなBraveタブからHTMLを取得しています...", file=sys.stderr)
         try:
             result = BraveAppleScriptFetcher().fetch_active()
             html_source = result.html
+            source_url = result.final_url
+            print(f"取得URL: {result.final_url}", file=sys.stderr)
         except FetchError as exc:
             print(str(exc), file=sys.stderr)
             sys.exit(1)
-    elif args.source:
-        print(f"Loading HTML from file: {args.source}", file=sys.stderr)
-        html_source = load_html_from_file(args.source)
-    else:
-        print("Loading HTML from clipboard...", file=sys.stderr)
-        html_source = load_html_from_clipboard()
 
     # スクレイピング実行
     scraper = SkyscannerScraper(html_source)
@@ -500,6 +646,9 @@ def main():
     # Markdown表を生成
     output_format = "detailed" if args.detailed else args.format
     markdown = scraper.to_markdown_table(output_format)
+    source_header = build_source_markdown_header(source_url)
+    if source_header:
+        markdown = f"{source_header}\n\n{markdown}"
 
     # 出力ファイル名を決定
     output_file = args.output or generate_output_filename()

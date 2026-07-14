@@ -1,190 +1,72 @@
-# 使用例とシナリオ
+# 使用例
 
-## 基本的な流れ
+## 基本
 
-### パターン1: 現在のBraveタブから取得（推奨）
-
-```bash
-# BraveでSkyscannerを開く
-# 初回のみBraveの「表示 → デベロッパー → Apple EventsからのJavaScriptを許可」を有効化
-python3 scraper.py --brave-active
-```
-
-Flight Lens画面を開かず、現在アクティブなBraveタブを取得してMarkdownを生成します。
-
-### パターン2: クリップボードから読み込む
+BraveでSkyscannerの検索結果ページを開き、次を実行します。
 
 ```bash
-# Skyscannerで検索結果ページのHTMLをコピー
-# 次に以下を実行
 python3 scraper.py
-
-# 出力: output/skyscanner_20260619_144231.md が生成
-#      自動的にクリップボードにもコピーされる
 ```
 
-### パターン3: HTMLファイルから取得
+生成されたMarkdownは `output/` に保存され、クリップボードにもコピーされます。
+
+## 出力される内容
+
+Markdownの先頭に、抽出元URLから読んだ旅程とURLを出力します。
+
+```markdown
+# 8/9(日) : BKK -> TYO
+[URL](https://www.skyscanner.jp/transport/flights/bkkt/tyoa/260809/?...)
+```
+
+複数都市検索の場合は、各区間の日付と旅程を並べます。
+
+```markdown
+# 8/7(金) : BKK -> TPE
+8/11(火) : TPE -> SDJ
+8/26(水) : TYO -> SGN
+8/30(日) : SGN -> BKK
+[URL](https://www.skyscanner.jp/transport/d/...)
+```
+
+その下に、価格、航空会社、空港、時刻、予約リンクを含む表を出力します。
+
+```markdown
+|No|価格|航空会社|出発地|出発時刻|到着地|到着時刻|詳細|
+|---|---|---|---|---|---|---|---|
+|1|¥24,004|エアアジア|DMK|1:15|NRT|9:45|[link](https://www.skyscanner.jp/...)|
+```
+
+## 航空会社名の読み替え
+
+長い航空会社名は `airline_aliases.json` で短くできます。
+
+```json
+{
+  "タイ・エアアジア": "エアアジア",
+  "タイ・エアアジア X": "エアアジア"
+}
+```
+
+## 補助的な入力方法
+
+通常は使いませんが、保存済みHTMLやクリップボードHTMLも読み込めます。
 
 ```bash
 python3 scraper.py flights.html
-
-# 結果は output フォルダに保存されます
+python3 scraper.py --clipboard
 ```
-
-### パターン4: 出力ファイル名を指定
-
-```bash
-python3 scraper.py flights.html -o output/my_flights.md
-```
-
-### パターン5: 各区間を横に並べた形式で出力
-
-```bash
-python3 scraper.py flights.html --format compact
-```
-
-### パターン6: 従来の詳細形式で出力
-
-```bash
-python3 scraper.py flights.html --format detailed
-
-# または
-python3 scraper.py flights.html --detailed
-```
-
-## 複数の検索条件での使用例
-
-異なる日程や経路でフライト情報を比較する場合：
-
-```bash
-# バンコク→東京（8月9日出発）
-python3 scraper.py bangkok_tokyo_0809.html
-
-# バンコク→東京（8月30日出発）
-python3 scraper.py bangkok_tokyo_0830.html
-
-# 全てのMarkdownファイルが output フォルダに保存されます
-```
-
-## 出力ファイルの確認
-
-生成されたMarkdownファイルは以下の場所に保存されます：
-
-```
-output/
-├── skyscanner_20260619_144231.md
-├── skyscanner_20260619_145012.md
-└── ...
-```
-
-各ファイルをテキストエディタやMarkdownビューアで確認できます。
-
-Markdownで生成された表は、以下の方法でスプレッドシートにインポートできます：
-
-1. `output.md`を開く
-2. 表をコピー（Markdown形式の表）
-3. Google SheetsやExcelに貼り付け
-4. 「テキストをコラムに分割」機能を使用して、パイプ記号で区切られたデータを解析
-
-### シナリオ3: 条件付きでフライト情報を絞り込む
-
-スクリプトを実行後、生成されたMarkdown表から以下の情報で絞り込みができます：
-
-- **価格で絞り込み**：「価格」列でソート
-- **出発地で絞り込み**：「出発地」列でフィルター
-- **到着地で絞り込み**：「到着地」列でフィルター
-- **出発時間で絞り込み**：「出発時刻」列で絞り込み
-
-各区間を1行にまとめて横に比較したい場合は `--format compact`、航空会社、所要時間、経由情報、予約リンクも含めて確認したい場合は `--format detailed` または `--detailed` を指定します。
 
 ## トラブルシューティング
 
-### エラー: "File not found"
+### BraveからHTMLを取得できない
 
-```bash
-python3 scraper.py nonexistent.html
-```
+Braveの「表示 → デベロッパー → Apple EventsからのJavaScriptを許可」を有効にしてください。
 
-**解決方法**：ファイルが存在することを確認してください。
+### Skyscannerではないと言われる
 
-```bash
-ls -la sample.html
-```
+Braveの最前面ウィンドウで、対象のSkyscannerタブが選択されているか確認してください。
 
-### エラー: "Found 0 flights"
+### フライトが見つからない
 
-これはHTMLファイルが正しいSkyscannerの検索結果ページではない可能性があります。
-
-確認項目：
-
-1. HTMLファイルにフライト情報が含まれているか
-2. HTMLファイルが正しくダウンロードされたか（または破損していないか）
-
-### 出力がうまく表示されない
-
-Markdown形式の表が正しく表示されていない場合は、以下を確認してください：
-
-1. Markdownビューアが対応しているか
-2. ファイルの文字コードがUTF-8か
-3. パイプ記号（`|`）が正しく挿入されているか
-
-## 高度な使い方
-
-### 複数のHTMLファイルを一度に処理
-
-```bash
-#!/bin/bash
-
-for file in *.html; do
-    output_file="${file%.html}.md"
-    echo "Processing $file -> $output_file"
-    python3 scraper.py "$file" -o "$output_file"
-done
-```
-
-このスクリプトを`process_all.sh`として保存し、実行すると、すべてのHTMLファイルを処理できます。
-
-### 出力結果の統合
-
-```bash
-#!/bin/bash
-
-# 複数のMarkdownファイルを結合
-echo "# Skyscannerフライト検索結果一覧" > combined_results.md
-echo "" >> combined_results.md
-
-for md_file in *.md; do
-    if [ "$md_file" != "combined_results.md" ]; then
-        echo "## $md_file" >> combined_results.md
-        echo "" >> combined_results.md
-        cat "$md_file" >> combined_results.md
-        echo "" >> combined_results.md
-    fi
-done
-```
-
-## Skyscannerからの正しいHTMLファイル取得方法
-
-### クリップボードから取得
-
-1. Skyscannerで目的の検索条件を設定
-2. 検索結果ページが表示されたら、ブラウザ拡張や開発者ツールでページのHTMLをコピー
-3. `python3 scraper.py` を実行
-
-### HTMLファイルから取得
-
-1. Skyscannerで目的の検索条件を設定
-2. 検索結果ページが表示されたら、ブラウザでページHTMLを保存
-3. 保存したHTMLファイルを指定して `python3 scraper.py flights.html` を実行
-
-現在の推奨方式は、BraveのアクティブタブをAppleScript経由で取得する方法です。
-
-## 参考情報
-
-- [Skyscannerの利用規約](https://www.skyscanner.jp/about/terms)
-- [Markdown形式について](https://ja.wikipedia.org/wiki/Markdown)
-- [BeautifulSoupドキュメント](https://www.crummy.com/software/BeautifulSoup/)
-
-## 問題報告
-
-スクリプトの問題や改善提案がある場合は、GitHubのIssueで報告してください。
+Skyscannerの確認画面やCAPTCHAが出ていないか、検索結果が表示されきっているか確認してください。
